@@ -1,21 +1,26 @@
 import { useState } from "react";
 import VariantPicker from "../components/VariantPicker";
+import ReceiptModal from "../components/ReceiptModal";
+import { getProductStockSummary } from "../utils/stock";
 
 export default function POSPage({ products, cart, setCart, onCompleteSale }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [discount, setDiscount] = useState(0);
+  const [discount, setDiscount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [amountReceived, setAmountReceived] = useState("");
+  const [checkoutError, setCheckoutError] = useState("");
+  const [lastSale, setLastSale] = useState(null);
 
   const categories = ["All", ...new Set(products.map((p) => p.category))];
 
   const filteredProducts = products.filter((p) => {
     if (p.status !== "Active") return false;
     const matchCategory = category === "All" || p.category === category;
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     const matchText =
+      !q ||
       p.name.toLowerCase().includes(q) ||
       p.variants.some(
         (v) =>
@@ -27,12 +32,17 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
   });
 
   const addToCart = (product, variant, qty) => {
+    setCheckoutError("");
     setCart((prev) => {
       const existing = prev.find((item) => item.variantId === variant.id);
       if (existing) {
         return prev.map((item) =>
           item.variantId === variant.id
-            ? { ...item, qty: Math.min(variant.qty, item.qty + qty) }
+            ? {
+                ...item,
+                maxStock: variant.qty,
+                qty: Math.min(variant.qty, item.qty + qty),
+              }
             : item
         );
       }
@@ -53,6 +63,7 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
   };
 
   const updateCartQty = (variantId, delta) => {
+    setCheckoutError("");
     setCart((prev) =>
       prev
         .map((item) =>
@@ -65,23 +76,45 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
   };
 
   const removeCartItem = (variantId) => {
+    setCheckoutError("");
     setCart((prev) => prev.filter((item) => item.variantId !== variantId));
   };
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const total = Math.max(0, subtotal - Number(discount || 0));
-  const received = Number(amountReceived || 0);
+  const parsedDiscount = Math.max(0, Number(discount) || 0);
+  const appliedDiscount = Math.min(subtotal, parsedDiscount);
+  const total = Math.max(0, subtotal - appliedDiscount);
+  const received = Math.max(0, Number(amountReceived) || 0);
   const change = paymentMethod === "Cash" ? Math.max(0, received - total) : 0;
 
   const handlePay = () => {
-    if (cart.length === 0) return alert("Cart is empty!");
-    if (paymentMethod === "Cash" && received < total) {
-      return alert("Amount received is less than total!");
+    if (cart.length === 0) {
+      setCheckoutError("Cart is empty.");
+      return;
     }
-    onCompleteSale(cart);
-    alert(`Sale completed! Total: $${total.toFixed(2)} | Change: $${change.toFixed(2)}`);
+    if (parsedDiscount > subtotal) {
+      setCheckoutError("Discount cannot exceed subtotal.");
+      return;
+    }
+    if (paymentMethod === "Cash" && received < total) {
+      setCheckoutError("Amount received is less than total.");
+      return;
+    }
+
+    setCheckoutError("");
+    const completed = onCompleteSale({
+      items: cart,
+      subtotal,
+      discount: appliedDiscount,
+      total,
+      paymentMethod,
+      amountReceived: paymentMethod === "Cash" ? received : total,
+      change,
+    });
+
+    setLastSale(completed);
     setCart([]);
-    setDiscount(0);
+    setDiscount("");
     setAmountReceived("");
   };
 
@@ -105,20 +138,35 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
           </select>
         </div>
 
-        <div className="product-grid">
-          {filteredProducts.map((product) => (
-            <div
-              key={product.id}
-              className="product-card"
-              onClick={() => setSelectedProduct(product)}
-            >
-              <div className="img-placeholder">Img</div>
-              <h3>{product.name}</h3>
-              <p className="price">${product.price.toFixed(2)}</p>
-              <small className="muted">Click: choose size and color</small>
-            </div>
-          ))}
-        </div>
+        {filteredProducts.length === 0 ? (
+          <p className="empty-state">No active products match your filter.</p>
+        ) : (
+          <div className="product-grid">
+            {filteredProducts.map((product) => {
+              const { totalQty } = getProductStockSummary(product);
+              const isOut = totalQty === 0;
+
+              return (
+                <div
+                  key={product.id}
+                  className={`product-card ${isOut ? "out-of-stock" : ""}`}
+                  onClick={() => !isOut && setSelectedProduct(product)}
+                >
+                  <div className="img-placeholder">
+                    <span>{product.category}</span>
+                  </div>
+                  <h3>{product.name}</h3>
+                  <p className="price">${product.price.toFixed(2)}</p>
+                  <small className={isOut ? "text-danger" : "muted"}>
+                    {isOut
+                      ? "Out of stock"
+                      : `${totalQty} in stock · Choose variant`}
+                  </small>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Right: Cart & Payment */}
@@ -131,16 +179,35 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
             <div key={item.variantId} className="cart-row">
               <div>
                 <strong>{item.name}</strong>
-                <div className="muted">{item.size} / {item.color}</div>
+                <div className="muted">
+                  {item.size} / {item.color}
+                </div>
                 <div className="qty-control small">
-                  <button onClick={() => updateCartQty(item.variantId, -1)}>-</button>
+                  <button
+                    type="button"
+                    onClick={() => updateCartQty(item.variantId, -1)}
+                  >
+                    -
+                  </button>
                   <span>{item.qty}</span>
-                  <button onClick={() => updateCartQty(item.variantId, 1)}>+</button>
+                  <button
+                    type="button"
+                    disabled={item.qty >= item.maxStock}
+                    onClick={() => updateCartQty(item.variantId, 1)}
+                  >
+                    +
+                  </button>
                 </div>
               </div>
               <div className="cart-row-right">
                 <strong>${(item.price * item.qty).toFixed(2)}</strong>
-                <button className="btn-text" onClick={() => removeCartItem(item.variantId)}>x</button>
+                <button
+                  type="button"
+                  className="btn-text"
+                  onClick={() => removeCartItem(item.variantId)}
+                >
+                  Remove
+                </button>
               </div>
             </div>
           ))}
@@ -152,13 +219,18 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
             <span>${subtotal.toFixed(2)}</span>
           </div>
           <div className="row-between">
-            <span>Discount</span>
+            <span>Discount ($)</span>
             <input
               type="number"
               min="0"
+              step="0.01"
+              placeholder="0.00"
               className="small-input"
               value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
+              onChange={(e) => {
+                setCheckoutError("");
+                setDiscount(e.target.value);
+              }}
             />
           </div>
           <div className="row-between total-line">
@@ -176,33 +248,72 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
                   type="radio"
                   name="payment"
                   checked={paymentMethod === method}
-                  onChange={() => setPaymentMethod(method)}
-                />
+                  onChange={() => {
+                    setCheckoutError("");
+                    setPaymentMethod(method);
+                  }}
+                />{" "}
                 {method}
               </label>
             ))}
           </div>
 
           {paymentMethod === "Cash" && (
-            <>
-              <label>Amount received</label>
+            <div className="cash-section">
+              <div className="row-between">
+                <label htmlFor="amount-received">Amount received</label>
+                {total > 0 && (
+                  <button
+                    type="button"
+                    className="btn-text"
+                    onClick={() => {
+                      setCheckoutError("");
+                      setAmountReceived(total.toFixed(2));
+                    }}
+                  >
+                    Exact (${total.toFixed(2)})
+                  </button>
+                )}
+              </div>
               <input
+                id="amount-received"
                 type="number"
+                min="0"
+                step="0.01"
                 placeholder="$ 0.00"
+                className="full-width"
                 value={amountReceived}
-                onChange={(e) => setAmountReceived(e.target.value)}
+                onChange={(e) => {
+                  setCheckoutError("");
+                  setAmountReceived(e.target.value);
+                }}
               />
               <div className="row-between">
                 <span>Change</span>
                 <strong>${change.toFixed(2)}</strong>
               </div>
-            </>
+            </div>
           )}
 
-          <button className="btn-dark full-width" onClick={handlePay}>
-            Pay
+          {checkoutError && <p className="error-text">{checkoutError}</p>}
+
+          <button
+            type="button"
+            className="btn-dark full-width"
+            onClick={handlePay}
+          >
+            Complete Sale
           </button>
-          <button className="btn-outline full-width" onClick={() => setCart([])}>
+          <button
+            type="button"
+            className="btn-outline full-width"
+            onClick={() => {
+              setCart([]);
+              setDiscount("");
+              setAmountReceived("");
+              setCheckoutError("");
+            }}
+          >
             Clear cart
           </button>
         </div>
@@ -214,6 +325,10 @@ export default function POSPage({ products, cart, setCart, onCompleteSale }) {
           onClose={() => setSelectedProduct(null)}
           onAdd={addToCart}
         />
+      )}
+
+      {lastSale && (
+        <ReceiptModal sale={lastSale} onClose={() => setLastSale(null)} />
       )}
     </div>
   );

@@ -1,10 +1,15 @@
 import { NavLink, useNavigate } from 'react-router'
 
-function Navigation({ user, onLogout }) {
+function Navigation({ user, onLogout, lowStockCount = 0 }) {
   const navigate = useNavigate()
   const role = user?.role || 'cashier'
 
   const allMenuItems = [
+    {
+      path: '/dashboard',
+      label: 'Dashboard',
+      roles: ['admin'],
+    },
     {
       path: '/pos',
       label: 'POS / Sales',
@@ -16,8 +21,14 @@ function Navigation({ user, onLogout }) {
       roles: ['admin', 'cashier'],
     },
     {
+      path: '/sales',
+      label: 'Sales History',
+      roles: ['admin', 'cashier'],
+    },
+    {
       path: '/low-stock',
       label: 'Low-Stock Alerts',
+      badge: lowStockCount,
       roles: ['admin', 'cashier'],
     },
   ]
@@ -34,7 +45,7 @@ function Navigation({ user, onLogout }) {
       <div>
         <h2
           className="brand-title"
-          onClick={() => navigate(role === 'admin' ? '/products' : '/pos')}
+          onClick={() => navigate(role === 'admin' ? '/dashboard' : '/pos')}
           style={{ cursor: 'pointer' }}
         >
           Clothes Shop POS
@@ -49,7 +60,10 @@ function Navigation({ user, onLogout }) {
                 isActive ? 'nav-btn active' : 'nav-btn'
               }
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.badge > 0 && (
+                <span className="nav-badge">{item.badge}</span>
+              )}
             </NavLink>
           ))}
         </nav>

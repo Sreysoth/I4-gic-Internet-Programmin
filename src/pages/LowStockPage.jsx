@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { getLowStockVariants } from "../utils/stock";
 
 export default function LowStockPage({ products }) {
   const [category, setCategory] = useState("All");
@@ -7,23 +8,7 @@ export default function LowStockPage({ products }) {
   const navigate = useNavigate();
 
   const categories = ["All", ...new Set(products.map((p) => p.category))];
-
-  const alertRows = [];
-  products.forEach((product) => {
-    product.variants.forEach((v) => {
-      const isOut = v.qty === 0;
-      const isLow = v.qty > 0 && v.qty <= v.min;
-      if (isOut || isLow) {
-        alertRows.push({
-          ...v,
-          productId: product.id,
-          productName: product.name,
-          category: product.category,
-          alertStatus: isOut ? "Out" : "Low",
-        });
-      }
-    });
-  });
+  const alertRows = getLowStockVariants(products);
 
   const filtered = alertRows.filter((row) => {
     const matchCat = category === "All" || row.category === category;
@@ -40,11 +25,15 @@ export default function LowStockPage({ products }) {
 
       <div className="alert-header">
         <div className="alert-banner">
-          {filtered.length} variants need restocking
+          {filtered.length} variant{filtered.length === 1 ? "" : "s"} need
+          restocking
         </div>
 
         <div className="action-cells">
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c === "All" ? "All categories" : c}
@@ -52,7 +41,10 @@ export default function LowStockPage({ products }) {
             ))}
           </select>
 
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
             <option value="Low + Out">Low + Out</option>
             <option value="Out">Out only</option>
             <option value="Low">Low only</option>
@@ -77,15 +69,26 @@ export default function LowStockPage({ products }) {
           </thead>
           <tbody>
             {filtered.map((row) => (
-              <tr key={row.id} onClick={() => navigate(`/products/${row.productId}`)}>
-                <td><strong>{row.productName}</strong></td>
+              <tr
+                key={row.id}
+                onClick={() => navigate(`/products/${row.productId}`)}
+              >
+                <td>
+                  <strong>{row.productName}</strong>
+                </td>
                 <td>{row.sku}</td>
                 <td>{row.size}</td>
                 <td>{row.color}</td>
-                <td className="text-danger"><strong>{row.qty}</strong></td>
+                <td className="text-danger">
+                  <strong>{row.qty}</strong>
+                </td>
                 <td>{row.min}</td>
                 <td>
-                  <span className={row.alertStatus === "Out" ? "badge-out" : "badge-low"}>
+                  <span
+                    className={
+                      row.alertStatus === "Out" ? "badge-out" : "badge-low"
+                    }
+                  >
                     {row.alertStatus}
                   </span>
                 </td>
