@@ -1,7 +1,7 @@
-import { Outlet } from 'react-router'
-import Navigation from './Navigation'
+import { Outlet } from "react-router";
+import Navigation from "./Navigation";
 
-export default function Layout({ user, onLogout, lowStockCount }) {
+export default function Layout({ user, onLogout, lowStockCount, errorMessage }) {
   return (
     <div className="app-shell">
       <Navigation
@@ -10,8 +10,9 @@ export default function Layout({ user, onLogout, lowStockCount }) {
         lowStockCount={lowStockCount}
       />
       <main className="main-content">
+        {errorMessage && <div className="error-box" role="alert">{errorMessage}</div>}
         <Outlet />
       </main>
     </div>
-  )
+  );
 }

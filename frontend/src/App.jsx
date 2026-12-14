@@ -1,82 +1,136 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Routes, Route, Navigate } from "react-router";
-import { initialProducts } from "./data/mockData";
-import { loadStored, saveStored } from "./utils/storage";
-import { getLowStockVariants } from "./utils/stock";
+import {
+  fetchCategories,
+  fetchCurrentUser,
+  fetchLowStock,
+  fetchProducts,
+  fetchSales,
+  logoutApi,
+} from "./api/posApi";
+import { mapProduct, mapSale } from "./api/mappers";
 import Layout from "./components/Layout";
 import LoginPage from "./pages/LoginPage";
-import DashboardPage from "./pages/DashboardPage";
 import POSPage from "./pages/POSPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductDetailPage from "./pages/ProductDetailPage";
 import LowStockPage from "./pages/LowStockPage";
+import DashboardPage from "./pages/DashboardPage";
 import SalesPage from "./pages/SalesPage";
 import "./App.css";
 
-const STORAGE_KEYS = {
-  user: "pos_user",
-  products: "pos_products",
-  sales: "pos_sales",
-};
-
-function RequireAdmin({ user, children }) {
-  if (user?.role !== "admin") {
-    return <Navigate to="/pos" replace />;
+function getStoredUser() {
+  try {
+    const saved = localStorage.getItem("pos_user");
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    localStorage.removeItem("pos_user");
+    return null;
   }
-  return children;
 }
 
 export default function App() {
-  const [user, setUser] = useState(() => loadStored(STORAGE_KEYS.user, null));
-  const [products, setProducts] = useState(() =>
-    loadStored(STORAGE_KEYS.products, initialProducts)
-  );
-  const [sales, setSales] = useState(() => loadStored(STORAGE_KEYS.sales, []));
+  const [user, setUser] = useState(getStoredUser);
+  const [products, setProducts] = useState([]);
+  const [lowStockItems, setLowStockItems] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [cart, setCart] = useState([]);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [loadError, setLoadError] = useState("");
+  const userId = user?.id;
+
+  const loadStoreData = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [productsResponse, lowStockResponse, salesResponse, categoriesResponse] =
+        await Promise.all([
+          fetchProducts(),
+          fetchLowStock(),
+          fetchSales(),
+          fetchCategories(),
+        ]);
+      setProducts(productsResponse.data.map(mapProduct));
+      setLowStockItems(lowStockResponse.data);
+      setSales(salesResponse.data.map(mapSale));
+      setCategories(categoriesResponse.data);
+      return true;
+    } catch (error) {
+      const message = error.response?.data?.message || error.message;
+      setLoadError(`Could not load store data: ${message}`);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    saveStored(STORAGE_KEYS.user, user);
-  }, [user]);
-
-  useEffect(() => {
-    saveStored(STORAGE_KEYS.products, products);
-  }, [products]);
-
-  useEffect(() => {
-    saveStored(STORAGE_KEYS.sales, sales);
-  }, [sales]);
-
-  const handleLogout = () => {
-    setUser(null);
-    setCart([]);
-  };
-
-  const handleCompleteSale = (saleDetails) => {
-    const soldItems = saleDetails.items;
-    setProducts((prevProducts) =>
-      prevProducts.map((product) => ({
-        ...product,
-        variants: product.variants.map((variant) => {
-          const sold = soldItems.find((item) => item.variantId === variant.id);
-          return sold
-            ? { ...variant, qty: Math.max(0, variant.qty - sold.qty) }
-            : variant;
-        }),
-      }))
-    );
-
-    const newSale = {
-      id: `INV-${Date.now().toString().slice(-6)}`,
-      createdAt: new Date().toISOString(),
-      cashier: user?.name || "Staff",
-      ...saleDetails,
+    const clearSession = () => {
+      setUser(null);
+      setProducts([]);
+      setLowStockItems([]);
+      setSales([]);
+      setCart([]);
     };
 
-    setSales((prev) => [newSale, ...prev]);
-    return newSale;
+    window.addEventListener("pos:unauthorized", clearSession);
+    return () => window.removeEventListener("pos:unauthorized", clearSession);
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+
+    let active = true;
+    const initializeSession = async () => {
+      try {
+        const { data } = await fetchCurrentUser();
+        if (!active) return;
+        setUser(data);
+        localStorage.setItem("pos_user", JSON.stringify(data));
+        await loadStoreData();
+      } catch (error) {
+        if (active && error.response?.status !== 401) {
+          setLoadError(
+            `Could not verify your session: ${error.response?.data?.message || error.message}`
+          );
+        }
+      }
+    };
+
+    initializeSession();
+    return () => {
+      active = false;
+    };
+  }, [userId, loadStoreData]);
+
+  const handleLoginSuccess = (authData) => {
+    localStorage.setItem("pos_token", authData.token);
+    localStorage.setItem("pos_user", JSON.stringify(authData.user));
+    setLoadError("");
+    setUser(authData.user);
   };
 
-  const lowStockCount = getLowStockVariants(products).length;
+  const handleLogout = async () => {
+    try {
+      await logoutApi();
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        setLoadError(
+          `Signed out locally, but the server could not revoke the token: ${error.message}`
+        );
+      }
+    } finally {
+      localStorage.removeItem("pos_token");
+      localStorage.removeItem("pos_user");
+      setUser(null);
+      setCart([]);
+      setProducts([]);
+      setLowStockItems([]);
+      setSales([]);
+    }
+  };
+
   const defaultRoute = user?.role === "admin" ? "/dashboard" : "/pos";
 
   return (
@@ -87,11 +141,10 @@ export default function App() {
           user ? (
             <Navigate to={defaultRoute} replace />
           ) : (
-            <LoginPage onLogin={(userData) => setUser(userData)} />
+            <LoginPage onLoginSuccess={handleLoginSuccess} />
           )
         }
       />
-
       <Route
         path="/"
         element={
@@ -99,7 +152,8 @@ export default function App() {
             <Layout
               user={user}
               onLogout={handleLogout}
-              lowStockCount={lowStockCount}
+              lowStockCount={lowStockItems.length}
+              errorMessage={loadError}
             />
           ) : (
             <Navigate to="/login" replace />
@@ -109,9 +163,11 @@ export default function App() {
         <Route
           path="dashboard"
           element={
-            <RequireAdmin user={user}>
+            user?.role === "admin" ? (
               <DashboardPage products={products} sales={sales} />
-            </RequireAdmin>
+            ) : (
+              <Navigate to="/pos" replace />
+            )
           }
         />
         <Route
@@ -121,7 +177,9 @@ export default function App() {
               products={products}
               cart={cart}
               setCart={setCart}
-              onCompleteSale={handleCompleteSale}
+              loading={loading}
+              loadError={loadError}
+              onSaleCompleted={loadStoreData}
             />
           }
         />
@@ -130,8 +188,10 @@ export default function App() {
           element={
             <ProductsPage
               products={products}
-              setProducts={setProducts}
               user={user}
+              categories={categories}
+              loading={loading}
+              onRefreshProducts={loadStoreData}
             />
           }
         />
@@ -140,19 +200,26 @@ export default function App() {
           element={
             <ProductDetailPage
               products={products}
-              setProducts={setProducts}
               user={user}
+              categories={categories}
+              loading={loading}
+              onRefreshProducts={loadStoreData}
             />
           }
         />
         <Route
           path="low-stock"
-          element={<LowStockPage products={products} />}
+          element={
+            <LowStockPage
+              lowStockItems={lowStockItems}
+              loading={loading}
+              onRefreshLowStock={loadStoreData}
+            />
+          }
         />
         <Route path="sales" element={<SalesPage sales={sales} user={user} />} />
         <Route index element={<Navigate to={defaultRoute} replace />} />
       </Route>
-
       <Route path="*" element={<Navigate to={user ? defaultRoute : "/login"} replace />} />
     </Routes>
   );

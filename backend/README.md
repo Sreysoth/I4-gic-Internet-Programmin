@@ -56,3 +56,32 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Clothes Shop POS API
+
+Start the backend from this directory with `php artisan serve`. Apply the migrations and seed the demo data with:
+
+```sh
+php artisan migrate --seed
+```
+
+The seeder creates `admin@pos.local` and `cashier@pos.local`, both with the demo password `password123`. Change or remove these credentials before deploying.
+
+All endpoints below are under `/api`. Log in with `POST /login` using `email` and `password`; the response includes a Sanctum token. Send it on all other requests as `Authorization: Bearer <token>`. `POST /logout` revokes the current token.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/user` | Current authenticated user |
+| GET | `/categories`, `/suppliers` | Catalog lookup data |
+| GET | `/products`, `/products/{id}` | List/search or view products |
+| POST | `/products`, PUT `/products/{id}` | Create or update products (admin) |
+| POST | `/products/{product}/variants` | Add a product variant (admin) |
+| GET | `/low-stock` | List low and out-of-stock variants |
+| GET | `/stock-movements` | Stock movement history |
+| POST | `/variants/{variant}/stock-movements` | Record stock in, out, or return (admin) |
+| GET | `/sales` | Sales history |
+| POST | `/sales` | Complete a sale and record its payment |
+
+Sale requests contain `items` (`variant_id`, `qty`), `payment_method` (`Cash`, `Card`, or `QR`), and `amount_received` for cash payments. An optional `discount` cannot exceed the subtotal. Sale creation and stock deduction happen in one database transaction.
+
+The frontend uses these API endpoints for authentication, products, stock, and sales.

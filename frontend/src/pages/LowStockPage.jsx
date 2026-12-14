@@ -1,101 +1,70 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { getLowStockVariants } from "../utils/stock";
 
-export default function LowStockPage({ products }) {
-  const [category, setCategory] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("Low + Out");
+export default function LowStockPage({
+  lowStockItems,
+  loading,
+  onRefreshLowStock,
+}) {
   const navigate = useNavigate();
+  const [refreshing, setRefreshing] = useState(false);
 
-  const categories = ["All", ...new Set(products.map((p) => p.category))];
-  const alertRows = getLowStockVariants(products);
-
-  const filtered = alertRows.filter((row) => {
-    const matchCat = category === "All" || row.category === category;
-    const matchStatus =
-      statusFilter === "Low + Out" ||
-      (statusFilter === "Out" && row.alertStatus === "Out") ||
-      (statusFilter === "Low" && row.alertStatus === "Low");
-    return matchCat && matchStatus;
-  });
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await onRefreshLowStock();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <div>
-      <h1>Low-Stock Alerts</h1>
-
-      <div className="alert-header">
-        <div className="alert-banner">
-          {filtered.length} variant{filtered.length === 1 ? "" : "s"} need
-          restocking
-        </div>
-
-        <div className="action-cells">
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c === "All" ? "All categories" : c}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="Low + Out">Low + Out</option>
-            <option value="Out">Out only</option>
-            <option value="Low">Low only</option>
-          </select>
-        </div>
+      <div className="page-header">
+        <h1>Low-Stock Alerts ({lowStockItems.length})</h1>
+        <button type="button" className="btn-outline" onClick={refresh} disabled={refreshing || loading}>
+          {refreshing || loading ? "Refreshing..." : "Refresh"}
+        </button>
       </div>
-
-      {filtered.length === 0 ? (
-        <p className="empty-state">All stock levels are fine.</p>
+      {loading ? (
+        <p>Loading stock alerts...</p>
+      ) : lowStockItems.length === 0 ? (
+        <p className="empty-state">No low-stock or out-of-stock variants.</p>
       ) : (
-        <table className="data-table clickable-rows">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>SKU</th>
-              <th>Size</th>
-              <th>Color</th>
-              <th>Qty</th>
-              <th>Min</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((row) => (
-              <tr
-                key={row.id}
-                onClick={() => navigate(`/products/${row.productId}`)}
-              >
-                <td>
-                  <strong>{row.productName}</strong>
-                </td>
-                <td>{row.sku}</td>
-                <td>{row.size}</td>
-                <td>{row.color}</td>
-                <td className="text-danger">
-                  <strong>{row.qty}</strong>
-                </td>
-                <td>{row.min}</td>
-                <td>
-                  <span
-                    className={
-                      row.alertStatus === "Out" ? "badge-out" : "badge-low"
-                    }
-                  >
-                    {row.alertStatus}
-                  </span>
-                </td>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>SKU</th>
+                <th>Size</th>
+                <th>Color</th>
+                <th>Qty</th>
+                <th>Minimum</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lowStockItems.map((row) => (
+                <tr
+                  key={row.id}
+                  className="clickable-row"
+                  onClick={() => navigate(`/products/${row.product_id}`)}
+                >
+                  <td>{row.product_name}</td>
+                  <td>{row.category_name || "—"}</td>
+                  <td>{row.sku}</td>
+                  <td>{row.size}</td>
+                  <td>{row.color}</td>
+                  <td>{row.quantity}</td>
+                  <td>{row.min_stock}</td>
+                  <td><span className={row.alert_status === "Out" ? "badge-out" : "badge-low"}>{row.alert_status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

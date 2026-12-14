@@ -1,16 +1,25 @@
-# React + Vite
+# Clothes Shop POS frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Run locally
 
-Currently, two official plugins are available:
+Start the Laravel API first. See [the backend setup guide](../backend/README.md), then run the frontend:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+By default the frontend connects to `http://127.0.0.1:8000/api`. To use another API URL, set `VITE_API_URL` before starting Vite, for example:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```sh
+VITE_API_URL=http://127.0.0.1:8000/api npm run dev
+```
 
-## Expanding the Oxlint configuration
+The backend permits browser requests from local development hosts. Sign in with the seeded accounts documented in the backend guide. Authentication uses a Sanctum bearer token; logging out revokes the active token.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Checks
+
+```sh
+npm run lint
+npm run build
+```

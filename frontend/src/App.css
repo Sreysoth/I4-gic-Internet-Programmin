@@ -132,6 +132,20 @@ input, select { padding: 8px 10px; border: 1px solid #444; border-radius: 6px; f
 .clickable-rows tbody tr:hover { background: #f5f5f5; }
 .action-cells { display: flex; gap: 6px; }
 .text-danger { color: #c0392b; font-weight: bold; }
+.error-box { background: #fadbd8; border: 1px solid #c0392b; color: #922b21; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; }
+.table-scroll { width: 100%; overflow-x: auto; }
+.clickable-row { cursor: pointer; }
+.clickable-row:hover { background: #f5f5f5; }
+.product-card { text-align: left; color: inherit; font: inherit; }
+.product-card .img-placeholder { width: 100%; }
+.cart-items { max-height: 42vh; overflow-y: auto; }
+.cart-summary { display: flex; flex-direction: column; gap: 8px; }
+.cart-summary label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cart-summary select, .cart-summary input { width: 100%; }
+.cart-summary .row-between input { width: 110px; }
+.cart-row > div:first-child { min-width: 0; }
+.cart-row > strong { white-space: nowrap; }
+.matrix-table { min-width: 500px; }
 
 .detail-header { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 20px; gap: 12px; flex-wrap: wrap; }
 .detail-header h1 { margin: 0; }
